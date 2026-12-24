@@ -1,20 +1,23 @@
-# 从 Release 发布触发，生成 version.json 并推送到站点仓库。
+# 从 Release 发布触发：生成 version.json 并提交到 main 分支根目录。
 #
-# 触发方式
-# --------
-# Release 里已经上传好 exe 资产，才代表"可以发了"。用 released（而非 published）
-# 可以避开草稿转正式时的重复触发。
+# 仓库结构（单仓库，main 直接当 Pages 用）
+# --------------------------------------
+#   <owner>/PoEB  main 分支
+#   ├── index.html / style.css / app.js / config.json   ← 页面，手动维护
+#   ├── assets/                                         ← 图标与截图
+#   ├── version.json                                    ← 本工作流自动生成
+#   └── （源码目录不入库，由 .gitignore 排除）
 #
-# 双仓库结构
-# ----------
-#   源码仓库（本仓库，Private）→ 跑本工作流
-#   站点仓库（Public）        → 接收 website/ 与 version.json，开启 Pages
+# Pages 设置：Settings → Pages → Source = Deploy from a branch → main / (root)
+# 权限设置：Settings → Actions → General → Workflow permissions = Read and write
 #
-# 需要的 Secrets（源码仓库 Settings → Secrets and variables → Actions）
-# -------------------------------------------------------------------
-#   SITE_REPO       必填  站点仓库全名，如 ksirc/PoEB-site
-#   SITE_REPO_TOKEN 必填  有 repo 权限的 PAT（用于推送站点仓库）
-#   SITE_BRANCH     可选  站点分支，默认 main
+# 为什么 version.json 放在 main 而不是独立分支
+# -------------------------------------------
+# 它与页面同源，raw 地址可直接被镜像站代理：
+#     https://raw.githubusercontent.com/<owner>/PoEB/main/version.json
+# 客户端与官网都靠它走国内加速，不需要额外的分支或 Pages 配置。
+#
+# ⚠ 仓库必须 Public。镜像站无法代理私有仓库的 Release 资产，否则客户端全 404。
 
 name: Publish release metadata
 
@@ -26,16 +29,11 @@ on:
       tag:
         description: '要处理的 Release tag（如 v1.0.0）'
         required: true
-      skip_assets:
-        description: '只同步官网页面，不处理安装包'
-        type: boolean
-        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  # 同一时间只允许一个发布会话，避免两个 Release 并发改 version.json 冲突
   group: publish-metadata
   cancel-in-progress: false
 
@@ -44,8 +42,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: 检出源码
+      - name: 检出 main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: 解析发布信息
         id: meta
@@ -60,6 +60,7 @@ jobs:
             echo "::error::拿不到 tag，无法继续"
             exit 1
           fi
+          # 去掉 v/V 前缀与任何非数字开头，只留版本本体
           VER=$(printf '%s' "$TAG" | sed -E 's/^[^0-9]*//')
           {
             echo "tag=$TAG"
@@ -67,50 +68,40 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "仓库=${{ github.repository }}  tag=$TAG  版本=$VER"
 
-      - name: 检出站点仓库
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ secrets.SITE_REPO }}
-          token: ${{ secrets.SITE_REPO_TOKEN }}
-          path: site
-          ref: ${{ secrets.SITE_BRANCH || 'main' }}
-
-      - name: 下载并校验 Release 资产
-        if: ${{ inputs.skip_assets != true }}
+      - name: 下载 Release 资产
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
-          mkdir -p assets
-          gh release download "$TAG" --dir assets --pattern "*.exe" || true
+          mkdir -p assets-dl
+          gh release download "$TAG" --dir assets-dl --pattern "*.exe" || true
 
           shopt -s nullglob
-          files=(assets/*.exe)
+          files=(assets-dl/*.exe)
           if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::Release 里没有 exe 资产，请上传 PoEB_vX.Y.Z.exe 与/或 PoEB_setup_vX.Y.Z.exe"
+            echo "::error::Release 里没有 exe 资产。请上传 PoEB_vX.Y.Z.exe 与/或 PoEB_setup_vX.Y.Z.exe"
             exit 1
           fi
 
-          # 命名约定校验：不符合的直接告警，全部不符合则失败
+          # 命名约定校验：setup 规则必须先于 portable，否则会被宽泛规则吃掉
           ok=0
           for f in "${files[@]}"; do
             lower=$(basename "$f" | tr '[:upper:]' '[:lower:]')
-            if [[ "$lower" =~ ^poeb[_-]setup[_-]v?[0-9]+(\.[0-9]+)*\.exe$ ]] \
-            || [[ "$lower" =~ ^poeb[_-]v?[0-9]+(\.[0-9]+)*\.exe$ ]]; then
-              ok=$((ok+1))
-              echo "  ✓ $(basename "$f")"
+            if [[ "$lower" =~ ^poeb[_-]setup[_-]v?[0-9]+(\.[0-9]+)*\.exe$ ]]; then
+              ok=$((ok+1)); echo "  ✓ $(basename "$f") → 安装版"
+            elif [[ "$lower" =~ ^poeb[_-]v?[0-9]+(\.[0-9]+)*\.exe$ ]]; then
+              ok=$((ok+1)); echo "  ✓ $(basename "$f") → 绿色版"
             else
               echo "::warning::$(basename "$f") 不符合命名约定，将被忽略"
             fi
           done
           if [ $ok -eq 0 ]; then
-            echo "::error::没有任何资产符合命名约定"
+            echo "::error::没有任何资产符合命名约定（PoEB_v1.0.0.exe / PoEB_setup_v1.0.0.exe）"
             exit 1
           fi
 
       - name: 生成 version.json
-        if: ${{ inputs.skip_assets != true }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -121,15 +112,16 @@ jobs:
           BODY=$(gh release view "$TAG" --json body --jq '.body // ""' 2>/dev/null || echo "")
           PUB=$(gh release view "$TAG" --json publishedAt --jq '.publishedAt // ""' 2>/dev/null || echo "")
 
-          # 若站点仓库已有 version.json，先拿来做增量合并，保留历史版本与人工填写的说明
-          if [ -f site/version.json ]; then
-            cp site/version.json out/version.json
+          # 根目录已有的 version.json 作为基线，做增量合并，
+          # 保留历史版本与人工填写的更新说明。
+          if [ -f version.json ]; then
+            cp version.json out/version.json
             echo "已找到既有 version.json，做增量合并"
           fi
 
           ARGS=()
           shopt -s nullglob
-          for f in assets/*.exe; do
+          for f in assets-dl/*.exe; do
             ARGS+=(--asset "$f")
           done
 
@@ -145,37 +137,26 @@ jobs:
           echo "--- 生成结果（节选）---"
           head -30 out/version.json
 
-      - name: 同步官网页面与元数据
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          SKIP_ASSETS: ${{ inputs.skip_assets }}
+      - name: 提交 version.json 到 main
         run: |
           set -euo pipefail
 
-          # 官网页面：把本仓库 website/ 的静态文件同步到站点仓库根目录。
-          # 排除 .git，并且保留站点仓库自己的 version.json（下面会单独覆盖）。
-          rsync -a --delete \
-            --exclude '.git' \
-            --exclude 'version.json' \
-            website/ site/
+          cp out/version.json version.json
 
-          # 元数据
-          if [ "${SKIP_ASSETS:-false}" != "true" ] && [ -f out/version.json ]; then
-            cp out/version.json site/version.json
-          fi
+          # .nojekyll：避免 Jekyll 处理静态文件时忽略下划线开头的资源
+          touch .nojekyll
 
-          cd site
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A
+          git add version.json .nojekyll
           if git diff --cached --quiet; then
-            echo "没有变更，跳过提交"
+            echo "version.json 无变化，跳过提交"
             exit 0
           fi
 
-          git commit -m "release: ${TAG}"
-          git push origin "HEAD:${{ secrets.SITE_BRANCH || 'main' }}"
+          git commit -q -m "chore: update version.json for ${{ steps.meta.outputs.tag }}"
+          git push origin HEAD:main
 
       - name: 摘要
         run: |
@@ -185,6 +166,6 @@ jobs:
             echo "| 项目 | 值 |"
             echo "|---|---|"
             echo "| 版本 | ${{ steps.meta.outputs.version }} |"
-            echo "| 站点仓库 | \`${{ secrets.SITE_REPO }}\` |"
-            echo "| 是否处理安装包 | ${{ inputs.skip_assets == true && '否' || '是' }} |"
+            echo "| 页面 | <https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/> |"
+            echo "| 元数据 | <https://raw.githubusercontent.com/${{ github.repository }}/main/version.json> |"
           } >> "$GITHUB_STEP_SUMMARY"
