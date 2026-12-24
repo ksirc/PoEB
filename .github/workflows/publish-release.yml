@@ -27,8 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要处理的 Release tag（如 v1.0.0）'
-        required: true
+        description: '要处理的 Release tag（留空则自动取最新发布）'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -55,11 +56,35 @@ jobs:
           EVENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
+
+          # tag 的三级来源，优先级从高到低：
+          #   ① 手动触发时手填的（想补跑某个旧版本时用）
+          #   ② Release 事件自带的
+          #   ③ 都没有 → 自动查最新发布的 Release
+          #
+          # ③ 的存在让"手动补跑"不必记版本号，也避免了手填错 tag
+          # 导致下载到不存在的 Release。
           TAG="${INPUT_TAG:-$EVENT_TAG}"
+
           if [ -z "$TAG" ]; then
-            echo "::error::拿不到 tag，无法继续"
+            echo "未指定 tag，自动获取最新发布的 Release…"
+            # --exclude-drafts 排除草稿，--exclude-pre-releases 排除预发布
+            TAG=$(gh release view --repo "${{ github.repository }}" \
+                    --json tagName --jq '.tagName' 2>/dev/null || echo "")
+          fi
+
+          if [ -z "$TAG" ]; then
+            # 没有正式 Release 时，退一步取最新的（可能含预发布）
+            TAG=$(gh release list --repo "${{ github.repository }}" \
+                    --limit 1 --exclude-drafts \
+                    --json tagName --jq '.[0].tagName' 2>/dev/null || echo "")
+          fi
+
+          if [ -z "$TAG" ]; then
+            echo "::error::仓库里还没有任何 Release，请先创建并发布一个 Release"
             exit 1
           fi
+
           # 去掉 v/V 前缀与任何非数字开头，只留版本本体
           VER=$(printf '%s' "$TAG" | sed -E 's/^[^0-9]*//')
           {
@@ -67,6 +92,7 @@ jobs:
             echo "version=$VER"
           } >> "$GITHUB_OUTPUT"
           echo "仓库=${{ github.repository }}  tag=$TAG  版本=$VER"
+          echo "### 处理版本：\`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 下载 Release 资产
         env:
@@ -105,6 +131,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p out
@@ -112,27 +139,87 @@ jobs:
           BODY=$(gh release view "$TAG" --json body --jq '.body // ""' 2>/dev/null || echo "")
           PUB=$(gh release view "$TAG" --json publishedAt --jq '.publishedAt // ""' 2>/dev/null || echo "")
 
-          # 根目录已有的 version.json 作为基线，做增量合并，
-          # 保留历史版本与人工填写的更新说明。
+          # 既有清单作为基线，做增量合并（保留历史版本与人工填写的说明）
           if [ -f version.json ]; then
             cp version.json out/version.json
             echo "已找到既有 version.json，做增量合并"
           fi
 
-          ARGS=()
-          shopt -s nullglob
-          for f in assets-dl/*.exe; do
-            ARGS+=(--asset "$f")
-          done
+          # 生成逻辑以 base64 内联，解码后执行。
+          #
+          # 为什么不直接 heredoc 或调用 tools/ 脚本：
+          #   · tools/make_version_meta.py 不在仓库里 —— 本仓库只放页面，
+          #     源码目录不入库，CI 检出后没有 tools/，会报
+          #     "无法打开文件 .../tools/make_version_meta.py"
+          #   · heredoc 正文会被 YAML 块标量的缩进带进去，
+          #     Python 收到前导空格会报 IndentationError
+          # base64 是纯 ASCII 单行数据，不受缩进与引号影响，最稳。
+          base64 -d > gen_meta.py <<'B64EOF'
+          aW1wb3J0IGhhc2hsaWIsIGpzb24sIG9zLCByZSwgc3lzCmZyb20gZGF0ZXRpbWUgaW1wb3J0IGRh
+          dGV0aW1lLCB0aW1lem9uZQoKVEFHICA9IG9zLmVudmlyb25bIlRBRyJdCkJPRFkgPSBvcy5lbnZp
+          cm9uLmdldCgiQk9EWSIsICIiKQpQVUIgID0gb3MuZW52aXJvbi5nZXQoIlBVQiIsICIiKQpSRVBP
+          ID0gb3MuZW52aXJvblsiUkVQTyJdCgpkZWYgbm9ybV92ZXIodik6CiAgICBzID0gdi5zdHJpcCgp
+          LmxzdHJpcCgidlYiKQogICAgcGFydHMgPSBbcCBmb3IgcCBpbiByZS5zcGxpdChyIlsuXy1dIiwg
+          cykgaWYgcF0KICAgIHdoaWxlIGxlbihwYXJ0cykgPCAzOgogICAgICAgIHBhcnRzLmFwcGVuZCgi
+          MCIpCiAgICByZXR1cm4gIi4iLmpvaW4ocGFydHNbOjNdKQoKZGVmIHZlcl9rZXkodik6CiAgICBv
+          dXQgPSBbXQogICAgZm9yIHAgaW4gbm9ybV92ZXIodikuc3BsaXQoIi4iKToKICAgICAgICBkID0g
+          IiIuam9pbihjaCBmb3IgY2ggaW4gcCBpZiBjaC5pc2RpZ2l0KCkpCiAgICAgICAgb3V0LmFwcGVu
+          ZChpbnQoZCkgaWYgZCBlbHNlIDApCiAgICByZXR1cm4gdHVwbGUob3V0KQoKZGVmIHNoYTI1Nl9v
+          ZihwYXRoKToKICAgIGggPSBoYXNobGliLnNoYTI1NigpCiAgICB3aXRoIG9wZW4ocGF0aCwgInJi
+          IikgYXMgZjoKICAgICAgICBmb3IgY2h1bmsgaW4gaXRlcihsYW1iZGE6IGYucmVhZCgxIDw8IDIw
+          KSwgYiIiKToKICAgICAgICAgICAgaC51cGRhdGUoY2h1bmspCiAgICByZXR1cm4gaC5oZXhkaWdl
+          c3QoKQoKUEFUVEVSTlMgPSBbCiAgICAoInNldHVwIiwgICAgcmUuY29tcGlsZShyIl5Qb0VCW18t
+          XXNldHVwW18tXXY/KD9QPHY+XGQrKD86XC5cZCspKilcLmV4ZSQiLCByZS5JKSksCiAgICAoInBv
+          cnRhYmxlIiwgcmUuY29tcGlsZShyIl5Qb0VCW18tXXY/KD9QPHY+XGQrKD86XC5cZCspKilcLmV4
+          ZSQiLCByZS5JKSksCl0KCnRhZ192ZXIgPSBub3JtX3ZlcihUQUcpCnB1Ymxpc2hlZCA9IFBVQiBv
+          ciBkYXRldGltZS5ub3codGltZXpvbmUudXRjKS5zdHJmdGltZSgiJVktJW0tJWRUJUg6JU06JVNa
+          IikKCmV4aXN0aW5nID0ge30KaWYgb3MucGF0aC5leGlzdHMoIm91dC92ZXJzaW9uLmpzb24iKToK
+          ICAgIHRyeToKICAgICAgICBleGlzdGluZyA9IGpzb24ubG9hZChvcGVuKCJvdXQvdmVyc2lvbi5q
+          c29uIiwgZW5jb2Rpbmc9InV0Zi04IikpCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGU6CiAgICAg
+          ICAgcHJpbnQoIndhcm5pbmc6IHJlYWQgZXhpc3RpbmcgZmFpbGVkOiIsIGUsIGZpbGU9c3lzLnN0
+          ZGVycikKCm9sZF92ZXJzaW9ucyA9IGV4aXN0aW5nLmdldCgidmVyc2lvbnMiKSBvciBbXQpvbGRf
+          YnlfdmVyID0ge3YuZ2V0KCJ2ZXJzaW9uIik6IHYgZm9yIHYgaW4gb2xkX3ZlcnNpb25zIGlmIHYu
+          Z2V0KCJ2ZXJzaW9uIil9Cgphc3NldHMgPSB7fQp1bmtub3duID0gW10KZm9yIG5hbWUgaW4gc29y
+          dGVkKG9zLmxpc3RkaXIoImFzc2V0cy1kbCIpKToKICAgIGlmIG5vdCBuYW1lLmxvd2VyKCkuZW5k
+          c3dpdGgoIi5leGUiKToKICAgICAgICBjb250aW51ZQogICAgcGF0aCA9IG9zLnBhdGguam9pbigi
+          YXNzZXRzLWRsIiwgbmFtZSkKICAgIGhpdCA9IE5vbmUKICAgIGZvciBraW5kLCByeCBpbiBQQVRU
+          RVJOUzoKICAgICAgICBtID0gcngubWF0Y2gobmFtZSkKICAgICAgICBpZiBtOgogICAgICAgICAg
+          ICBoaXQgPSAoa2luZCwgbS5ncm91cCgidiIpKQogICAgICAgICAgICBicmVhawogICAgaWYgbm90
+          IGhpdDoKICAgICAgICB1bmtub3duLmFwcGVuZChuYW1lKQogICAgICAgIGNvbnRpbnVlCiAgICBr
+          aW5kLCBmdmVyID0gaGl0CiAgICAjIOeJiOacrOW/hemhu+S4jiB0YWcg5LiA6Ie044CC5LiN5LiA
+          6Ie055qE6LWE5Lqn55u05o6l6Lez6L+H77yaCiAgICAjIOiLpeaUvuihjO+8jOaXp+eJiOacrOea
+          hOWMheS8muiiq+W9k+aIkOaWsOeJiOacrOeahOS4i+i9veWcsOWdgO+8jAogICAgIyDnlKjmiLfk
+          uIvovb3lkI7oo4Xlm57ljrvov5jmmK/ml6fniYjvvIzkuJQgU0hBLTI1NiDkuZ/lr7nkuI3kuIrj
+          gIIKICAgIGlmIHZlcl9rZXkoZnZlcikgIT0gdmVyX2tleSh0YWdfdmVyKToKICAgICAgICBwcmlu
+          dCgid2FybmluZzogc2tpcCAlcyAodmVyc2lvbiAlcyAhPSB0YWcgJXMpIiAlIChuYW1lLCBmdmVy
+          LCB0YWdfdmVyKSwgZmlsZT1zeXMuc3RkZXJyKQogICAgICAgIGNvbnRpbnVlCiAgICBhc3NldHNb
+          a2luZF0gPSB7CiAgICAgICAgIm5hbWUiOiBuYW1lLAogICAgICAgICJ1cmwiOiAiaHR0cHM6Ly9n
+          aXRodWIuY29tLyVzL3JlbGVhc2VzL2Rvd25sb2FkLyVzLyVzIiAlIChSRVBPLCBUQUcsIG5hbWUp
+          LAogICAgICAgICJzaXplIjogb3MucGF0aC5nZXRzaXplKHBhdGgpLAogICAgICAgICJzaGEyNTYi
+          OiBzaGEyNTZfb2YocGF0aCksCiAgICB9CiAgICBwcmludCgiICAlLTlzICVzICAlLjFmIE1CIiAl
+          IChraW5kLCBuYW1lLCBhc3NldHNba2luZF1bInNpemUiXSAvIDEwNDg1NzYuMCkpCgppZiB1bmtu
+          b3duOgogICAgcHJpbnQoIm5vdGU6IGlnbm9yZWQgKGJhZCBuYW1pbmcpOiAiICsgIiwgIi5qb2lu
+          KHVua25vd24pLCBmaWxlPXN5cy5zdGRlcnIpCgppZiBub3QgYXNzZXRzOgogICAgcHJpbnQoImVy
+          cm9yOiBubyByZWNvZ25pemFibGUgYXNzZXQiLCBmaWxlPXN5cy5zdGRlcnIpCiAgICBzeXMuZXhp
+          dCgxKQoKbm90ZXMgPSAoQk9EWSBvciAiIikuc3RyaXAoKQppZiBub3Qgbm90ZXM6CiAgICBub3Rl
+          cyA9IChvbGRfYnlfdmVyLmdldCh0YWdfdmVyKSBvciB7fSkuZ2V0KCJub3RlcyIsICIiKSBvciAi
+          IgoKZW50cnkgPSB7InZlcnNpb24iOiB0YWdfdmVyLCAicHVibGlzaGVkQXQiOiBwdWJsaXNoZWQs
+          ICJ0YWciOiBUQUcsICJub3RlcyI6IG5vdGVzfQplbnRyeS51cGRhdGUoYXNzZXRzKQoKbWVyZ2Vk
+          ID0gZGljdChvbGRfYnlfdmVyKQptZXJnZWRbdGFnX3Zlcl0gPSBkaWN0KGxpc3QobWVyZ2VkLmdl
+          dCh0YWdfdmVyLCB7fSkuaXRlbXMoKSkgKyBsaXN0KGVudHJ5Lml0ZW1zKCkpKQoKdmVyc2lvbnMg
+          PSBzb3J0ZWQobWVyZ2VkLnZhbHVlcygpLCBrZXk9bGFtYmRhIHY6IHZlcl9rZXkodi5nZXQoInZl
+          cnNpb24iLCAiMCIpKSwgcmV2ZXJzZT1UcnVlKVs6NTBdCgpkb2MgPSB7CiAgICAiX2NvbW1lbnQi
+          OiAiYXV0by1nZW5lcmF0ZWQgYnkgR2l0SHViIEFjdGlvbnMsIGRvIG5vdCBlZGl0IiwKICAgICJy
+          ZXBvIjogUkVQTywKICAgICJnZW5lcmF0ZWRBdCI6IGRhdGV0aW1lLm5vdyh0aW1lem9uZS51dGMp
+          LnN0cmZ0aW1lKCIlWS0lbS0lZFQlSDolTTolU1oiKSwKICAgICJsYXRlc3QiOiB2ZXJzaW9uc1sw
+          XSwKICAgICJ2ZXJzaW9ucyI6IHZlcnNpb25zLAp9Cgp3aXRoIG9wZW4oIm91dC92ZXJzaW9uLmpz
+          b24iLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIsIG5ld2xpbmU9IlxuIikgYXMgZjoKICAgIGpzb24u
+          ZHVtcChkb2MsIGYsIGVuc3VyZV9hc2NpaT1GYWxzZSwgaW5kZW50PTIpCiAgICBmLndyaXRlKCJc
+          biIpCgpwcmludCgiZ2VuZXJhdGVkOiBsYXRlc3Q9JXMsIHRvdGFsPSVkIiAlICh2ZXJzaW9uc1sw
+          XVsidmVyc2lvbiJdLCBsZW4odmVyc2lvbnMpKSkK
+          B64EOF
 
-          python3 tools/make_version_meta.py \
-            --tag "$TAG" \
-            --body "$BODY" \
-            --published "$PUB" \
-            --repo "${{ github.repository }}" \
-            --existing out/version.json \
-            --out out/version.json \
-            "${ARGS[@]}"
+          BODY="$BODY" PUB="$PUB" TAG="$TAG" REPO="$REPO" python3 gen_meta.py
 
           echo "--- 生成结果（节选）---"
           head -30 out/version.json
