@@ -1,0 +1,42 @@
+{
+  "_comment": "示例/占位。真实文件由 GitHub Actions 在 Release 发布后自动生成并推送到站点仓库。",
+  "repo": "ksirc/PoEB",
+  "latest": {
+    "version": "1.0.0",
+    "publishedAt": "2026-12-24T02:00:00Z",
+    "tag": "v1.0.0",
+    "notes": "首个公开版本。\n\n· 做装助手：按住 Shift 自动判定词缀，命中松开\n· 快捷按键：一键喝药、长按连点、侧键绑定\n· 过滤器管理：在线获取，音效冲突先备份\n· 物品查价：热键悬浮层，词缀数值可调\n· 客户端补丁：镜头缩放、去雾、关闭阴影\n· 下载与更新走国内镜像加速",
+    "portable": {
+      "name": "PoEB_v1.0.0.exe",
+      "url": "https://github.com/ksirc/PoEB/releases/download/v1.0.0/PoEB_v1.0.0.exe",
+      "size": 67063702,
+      "sha256": "40f3ef013d1bb52c793f973aa0646344eb65bee4781193aa6750ffa9f827b48c"
+    },
+    "setup": {
+      "name": "PoEB_setup_v1.0.0.exe",
+      "url": "https://github.com/ksirc/PoEB/releases/download/v1.0.0/PoEB_setup_v1.0.0.exe",
+      "size": 67189150,
+      "sha256": "44074c816cf798edb09cc97082cdca76ef9a29b712e52022a24afbb6de7781ab"
+    }
+  },
+  "versions": [
+    {
+      "version": "1.0.0",
+      "publishedAt": "2026-12-24T02:00:00Z",
+      "tag": "v1.0.0",
+      "notes": "首个公开版本。\n\n· 做装助手：按住 Shift 自动判定词缀，命中松开\n· 快捷按键：一键喝药、长按连点、侧键绑定\n· 过滤器管理：在线获取，音效冲突先备份\n· 物品查价：热键悬浮层，词缀数值可调\n· 客户端补丁：镜头缩放、去雾、关闭阴影\n· 下载与更新走国内镜像加速",
+      "portable": {
+        "name": "PoEB_v1.0.0.exe",
+        "url": "https://github.com/ksirc/PoEB/releases/download/v1.0.0/PoEB_v1.0.0.exe",
+        "size": 67063702,
+        "sha256": "40f3ef013d1bb52c793f973aa0646344eb65bee4781193aa6750ffa9f827b48c"
+      },
+      "setup": {
+        "name": "PoEB_setup_v1.0.0.exe",
+        "url": "https://github.com/ksirc/PoEB/releases/download/v1.0.0/PoEB_setup_v1.0.0.exe",
+        "size": 67189150,
+        "sha256": "44074c816cf798edb09cc97082cdca76ef9a29b712e52022a24afbb6de7781ab"
+      }
+    }
+  ]
+}

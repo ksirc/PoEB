@@ -1,0 +1,40 @@
+{
+  "_comment": "官网运行时配置。改这里即可换仓库/镜像/直链，无需改 HTML。",
+  "_comment2": "versionSource 指向工作流生成的版本元数据地址（gh-pages）。",
+
+  "appName": "流放之盒 PoEB",
+  "tagline": "《流放之路》聚合工具箱",
+
+  "source": {
+    "owner": "ksirc",
+    "repo": "PoEB"
+  },
+
+  "site": {
+    "owner": "ksirc",
+    "repo": "PoEB"
+  },
+
+  "versionSource": "https://raw.githubusercontent.com/ksirc/PoEB/main/version.json",
+  "versionSourceMirrors": [
+    "https://gh-proxy.com/https://raw.githubusercontent.com/ksirc/PoEB/main/version.json",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/ksirc/PoEB/main/version.json",
+    "https://ghfast.top/https://raw.githubusercontent.com/ksirc/PoEB/main/version.json"
+  ],
+
+  "releaseMirrors": [
+    "https://gh-proxy.com/",
+    "https://hk.gh-proxy.com/",
+    "https://ghfast.top/",
+    "https://ghproxy.net/",
+    ""
+  ],
+
+  "directLinks": {
+    "_comment": "国内直链兜底。留空则页面不显示该按钮。示例：https://your-oss.aliyuncs.com/poeb/PoEB_v1.0.0.exe",
+    "portable": "",
+    "setup": ""
+  },
+
+  "minWindows": "Windows 10 / 11 x64"
+}

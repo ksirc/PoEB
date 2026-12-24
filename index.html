@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>流放之盒 PoEB · 《流放之路》辅助工具集</title>
+
+<meta name="description" content="流放之盒 PoEB —— 做装助手、快捷按键、过滤器管理、物品查价、客户端补丁，都在一个 exe 里。Windows 10 / 11 x64，绿色版免安装。" />
+<meta name="theme-color" content="#12100e" />
+
+<meta property="og:type" content="website" />
+<meta property="og:title" content="流放之盒 PoEB · 《流放之路》工具箱" />
+<meta property="og:description" content="做装助手、快捷按键、过滤器管理、物品查价、客户端补丁，都在一个 exe 里。" />
+<meta property="og:image" content="assets/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+
+<link rel="icon" href="assets/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+<link rel="apple-touch-icon" href="assets/icon.png" />
+
+<link rel="preload" as="image" href="assets/shots/craft.webp" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="nav-brand" href="#top">
+      <img src="assets/favicon-64.png" alt="" width="30" height="30" />
+      <span>流放之盒 <b>PoEB</b></span>
+    </a>
+    <nav class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#shots">界面</a>
+      <a href="#download">下载</a>
+      <a href="#changelog">更新</a>
+    </nav>
+    <a class="nav-cta" href="#download">下载</a>
+  </div>
+</header>
+
+<!-- 首屏 -->
+<section class="hero" id="top">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="hero-inner">
+    <img class="hero-icon" src="assets/icon.png" alt="流放之盒 PoEB 图标" width="104" height="104" />
+
+    <h1 class="hero-title">流放之盒 <span>PoEB</span></h1>
+    <p class="hero-sub">做装助手 · 快捷按键 · 过滤器管理 · 物品查价 · 客户端补丁</p>
+    <p class="hero-desc">
+      《流放之路》辅助工具集，五个常用模块集成于单一可执行文件。
+      涵盖词缀判定、物品查价、过滤器同步与客户端调优。全部数据处理在本地完成，不上传任何游戏数据。
+    </p>
+
+    <!-- 下载区（桌面） -->
+    <div class="dl" id="download">
+      <div class="dl-buttons" id="dlButtons">
+        <!-- 由 app.js 依据 version.json 填充 -->
+        <a class="btn btn-primary" href="#" data-dl="portable" hidden>
+          <span class="btn-main">下载绿色版</span>
+          <span class="btn-meta" data-meta="portable">免安装 · 解压即用</span>
+        </a>
+        <a class="btn btn-ghost" href="#" data-dl="setup" hidden>
+          <span class="btn-main">下载安装版</span>
+          <span class="btn-meta" data-meta="setup">创建快捷方式 · 带卸载</span>
+        </a>
+        <div class="dl-loading" id="dlLoading">正在获取最新版本…</div>
+      </div>
+
+      <p class="dl-note" id="dlNote">
+        <span class="dl-ver" id="dlVersion"></span>
+        <span class="dot">·</span>
+        <span>Windows 10 / 11 x64</span>
+        <span class="dot">·</span>
+        <span>自包含运行时，无需安装 .NET</span>
+      </p>
+
+      <!-- 镜像选择器 -->
+      <div class="mirror-bar" id="mirrorBar" hidden>
+        <label for="mirrorSelect">下载线路</label>
+        <select id="mirrorSelect"></select>
+        <span class="mirror-hint" id="mirrorHint"></span>
+      </div>
+
+      <!-- 移动端提示 -->
+      <div class="mobile-block" id="mobileBlock" hidden>
+        <div class="mobile-icon" aria-hidden="true">🖥</div>
+        <p class="mobile-title">请在电脑上打开</p>
+        <p class="mobile-text">
+          本程序为 Windows 桌面应用，不支持移动端运行。<br />
+          请使用电脑访问本页面下载，或复制链接到电脑打开。
+        </p>
+        <button class="btn btn-ghost btn-copy" id="copyLink">复制本站链接</button>
+      </div>
+
+      <!-- 直链兜底（未配置则自动隐藏） -->
+      <div class="direct" id="directBar" hidden>
+        <span>GitHub 线路不可用时，</span>
+        <a id="directLink" href="#" target="_blank" rel="noopener">可通过国内直链下载</a>
+      </div>
+    </div>
+
+    <ul class="hero-facts">
+      <li><b>5</b><span>功能模块</span></li>
+      <li><b>0</b><span>数据上传</span></li>
+      <li><b>1</b><span>单文件</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 功能 -->
+<section class="section" id="features">
+  <div class="section-head">
+    <span class="eyebrow">功能</span>
+    <h2>五个模块，覆盖日常使用场景</h2>
+    <p>集中在一个程序内，减少多工具切换。</p>
+  </div>
+
+  <div class="cards">
+    <article class="card">
+      <div class="card-ico">⚒</div>
+      <h3>做装助手</h3>
+      <p>
+        按住 Shift 自动连点左键，每次点击后读取悬停装备的词缀，与设定的判定条件比对，
+        命中即松开 Shift。开关状态保持不变，拾取通货后可继续。支持保存多套判定条件。
+      </p>
+      <ul class="tags"><li>Shift 激活</li><li>命中自动停止</li><li>预设可保存</li></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-ico">⌨</div>
+      <h3>快捷按键</h3>
+      <p>
+        支持一键喝药、长按连点、聊天命令与鼠标侧键绑定。基于系统级钩子，
+        在游戏内直接生效。可配置是否拦截按键，避免游戏重复响应。
+      </p>
+      <ul class="tags"><li>一键喝药</li><li>侧键绑定</li><li>长按连点</li></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-ico">◫</div>
+      <h3>过滤器管理</h3>
+      <p>
+        内置常用社区过滤器（如 NeverSink）的在线获取，含音效资源一并安装。
+        若目标目录已存在同名音效，将提示是否覆盖，覆盖前自动备份原有文件。
+      </p>
+      <ul class="tags"><li>在线获取</li><li>音效自动备份</li><li>按系列归档</li></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-ico">¥</div>
+      <h3>物品查价</h3>
+      <p>
+        热键唤起悬浮层，解析悬停装备词缀并自动填充市集查询条件。
+        支持势力、腐化、破裂等筛选项，词缀数值可手动调整，确认后发起查询。
+      </p>
+      <ul class="tags"><li>热键查价</li><li>数值可调</li><li>仓库估值</li></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-ico">⚙</div>
+      <h3>客户端补丁</h3>
+      <p>
+        修改 Content.ggpk / _.index.bin，支持镜头缩放、亮度调整、去雾、关闭阴影等选项。
+        修改前自动备份原文件，游戏更新后可一键还原。
+      </p>
+      <ul class="tags"><li>自动备份</li><li>一键还原</li><li>WeGame / 官服</li></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-ico">⟳</div>
+      <h3>在线更新</h3>
+      <p>
+        启动时检查版本更新，自动识别当前运行形态（绿色版 / 安装版），
+        仅下载对应包体。下载通过国内镜像加速，并进行 SHA-256 完整性校验。
+      </p>
+      <ul class="tags"><li>识别运行形态</li><li>镜像加速</li><li>完整性校验</li></ul>
+    </article>
+  </div>
+</section>
+
+<!-- 界面截图 -->
+<section class="section section-shots" id="shots">
+  <div class="section-head">
+    <span class="eyebrow">界面</span>
+    <h2>界面预览</h2>
+    <p>深色主题，与游戏同屏使用不易刺眼。以下为各模块运行截图。</p>
+  </div>
+
+  <div class="shots">
+    <figure class="shot shot-wide">
+      <img src="assets/shots/craft.webp" alt="做装助手界面" loading="lazy" width="1440" height="899" />
+      <figcaption>
+        <b>做装助手</b>
+        <span>预设可直接填入，亦支持自定义判定条件</span>
+      </figcaption>
+    </figure>
+
+    <figure class="shot">
+      <img src="assets/shots/keys.webp" alt="快捷按键界面" loading="lazy" width="1440" height="899" />
+      <figcaption>
+        <b>快捷按键</b>
+        <span>喝药、连点与侧键绑定集中配置</span>
+      </figcaption>
+    </figure>
+
+    <figure class="shot">
+      <img src="assets/shots/filter.webp" alt="过滤器管理界面" loading="lazy" width="1440" height="927" />
+      <figcaption>
+        <b>过滤器管理</b>
+        <span>左侧为已安装项，右侧为可在线获取项</span>
+      </figcaption>
+    </figure>
+
+    <figure class="shot">
+      <img src="assets/shots/price.webp" alt="查价悬浮层界面" loading="lazy" width="1440" height="969" />
+      <figcaption>
+        <b>查价悬浮层</b>
+        <span>查询条件自动填充，数值支持调整</span>
+      </figcaption>
+    </figure>
+
+    <figure class="shot">
+      <img src="assets/shots/patch.webp" alt="客户端补丁界面" loading="lazy" width="1440" height="927" />
+      <figcaption>
+        <b>客户端补丁</b>
+        <span>勾选所需项即可应用，可随时还原</span>
+      </figcaption>
+    </figure>
+
+    <figure class="shot">
+      <img src="assets/shots/pricepage.webp" alt="账号与仓库估值界面" loading="lazy" width="1440" height="927" />
+      <figcaption>
+        <b>账号与仓库</b>
+        <span>登录市集后可对仓库整体估值</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- 更新日志 -->
+<section class="section" id="changelog">
+  <div class="section-head">
+    <span class="eyebrow">版本</span>
+    <h2>更新日志</h2>
+    <p>各版本变更记录。</p>
+  </div>
+  <ol class="changelog" id="changelogList">
+    <li class="cl-item cl-empty">正在加载…</li>
+  </ol>
+</section>
+
+<!-- 页脚 -->
+<footer class="foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img src="assets/favicon-64.png" alt="" width="26" height="26" />
+      <span>流放之盒 PoEB</span>
+    </div>
+    <p class="foot-note">
+      本工具为第三方非官方产品，与 Grinding Gear Games、腾讯游戏无关联。
+      使用第三方工具存在风险，请自行评估。程序不联网上传任何游戏数据，所有处理均在本地完成。
+    </p>
+    <div class="foot-links">
+      <a id="repoLink" href="#" target="_blank" rel="noopener">发布页</a>
+      <span class="dot">·</span>
+      <a href="#top">回到顶部</a>
+    </div>
+  </div>
+</footer>
+
+<!-- 下载提示浮层 -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
